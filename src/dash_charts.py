@@ -19,42 +19,61 @@ SKALA_DIVERGEN = [[0.0, "#C98272"], [0.5, "#F5F2EB"], [1.0, "#648A76"]]
 
 
 def _tata(fig, tinggi=380, legenda=True):
+    margin_atas = 88 if legenda else 54
     fig.update_layout(
         height=tinggi,
-        margin=dict(l=12, r=12, t=44, b=14),
+        margin=dict(l=12, r=12, t=margin_atas, b=16),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif", color=TEKS, size=12.5),
+        font=dict(
+            family="Plus Jakarta Sans, Source Sans Pro, Segoe UI, Arial, sans-serif",
+            color=TEKS,
+            size=13,
+        ),
         hovermode="x unified",
         showlegend=legenda,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        title=dict(font=dict(size=14.5, color=TEKS), x=0.0, xanchor="left"),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0.0,
+            bgcolor="rgba(248, 246, 240, 0.7)",
+        ),
+        title=dict(
+            font=dict(size=15, color=TEKS),
+            x=0.0,
+            xanchor="left",
+            y=0.97,
+            yanchor="top",
+        ),
     )
     fig.update_xaxes(gridcolor=GRID, zeroline=False)
     fig.update_yaxes(gridcolor=GRID, zeroline=False)
     return fig
 
 
-def _acuan(fig, y=100, row=None, col=None, teks="Batas Impas (100)"):
+def _acuan(fig, y=100, row=None, col=None, teks=None):
     kw = dict(row=row, col=col) if row else {}
-    fig.add_hline(
-        y=y,
-        line_dash="dash",
-        line_color="#8C9692",
-        line_width=1.1,
-        annotation_text=teks if not row else None,
-        annotation_position="top right",
-        annotation_font=dict(size=11, color="#67746F"),
-        **kw,
+    ann = (
+        dict(
+            annotation_text=teks,
+            annotation_position="top right",
+            annotation_font_size=11,
+            annotation_font_color="#788480",
+        )
+        if teks
+        else {}
     )
+    fig.add_hline(y=y, line_dash="dash", line_color="#8C9692", line_width=1.1, **kw, **ann)
 
 
 # ----------------------------------------------------------------- Ringkasan
 def peta_gelembung(t, judul):
+    t = t.copy()
     t = t[t["provinsi"].isin(dd.KOORDINAT)].copy()
     t["lat"] = t["provinsi"].map(lambda p: dd.KOORDINAT[p][0])
     t["lon"] = t["provinsi"].map(lambda p: dd.KOORDINAT[p][1])
-    t["status"] = np.where(t["nilai"] >= 100, "Surplus (≥ 100)", "Defisit (< 100)")
     sebar = max(abs(t["nilai"] - 100).max(), 1) if len(t) else 1
 
     fig = go.Figure(
@@ -69,39 +88,37 @@ def peta_gelembung(t, judul):
                 cmin=100 - sebar,
                 cmax=100 + sebar,
                 cmid=100,
-                line=dict(width=1.3, color="#FFFFFF"),
-                colorbar=dict(title="Indeks NTP", thickness=11, len=0.72),
+                line=dict(width=1.4, color="#FFFFFF"),
+                colorbar=dict(title="Indeks NTP", thickness=12, len=0.72),
             ),
-            customdata=np.stack([t["nama"], t["nilai"], t["status"]], axis=-1),
+            customdata=np.stack([t["nama"], t["nilai"], t["nilai"] - 100], axis=-1),
             hovertemplate=(
                 "<b>%{customdata[0]}</b><br>"
-                "Nilai NTP: <b>%{customdata[1]:.2f}</b><br>"
-                "Status: %{customdata[2]}<extra></extra>"
+                "Indeks NTP: %{customdata[1]:.2f}<br>"
+                "Selisih dari 100: %{customdata[2]:+.2f}<extra></extra>"
             ),
         )
     )
     fig.update_geos(
         resolution=50,
         showcountries=True,
-        countrycolor="#D6D0C2",
+        countrycolor="#D8D2C4",
         showland=True,
         landcolor="#EFECE4",
         showocean=True,
-        oceancolor="#E7EFF2",
-        lataxis_range=[-12, 7.5],
-        lonaxis_range=[94, 142],
+        oceancolor="#E8EFF2",
+        lataxis_range=[-11.8, 7.2],
+        lonaxis_range=[94.2, 141.8],
         projection_type="mercator",
         showframe=False,
-        coastlinecolor="#C8C1B2",
+        coastlinecolor="#CFC8B8",
     )
     fig.update_layout(
-        title=judul,
+        title=dict(text=judul, font=dict(size=15, color=TEKS), x=0.0, xanchor="left"),
         height=430,
-        margin=dict(l=0, r=0, t=42, b=0),
+        margin=dict(l=0, r=0, t=44, b=0),
         paper_bgcolor="rgba(0,0,0,0)",
         font=dict(color=TEKS),
-        title_font=dict(size=14.5),
-        title_x=0.0,
     )
     return fig
 
@@ -121,9 +138,9 @@ def batang_peringkat(t, n=10, atas=True, judul=""):
             hovertemplate="<b>%{y}</b><br>NTP: %{x:.2f}<extra></extra>",
         )
     )
-    fig.add_vline(x=100, line_dash="dash", line_color="#8C9692", line_width=1)
+    fig.add_vline(x=100, line_dash="dash", line_color="#8C9692", line_width=1.1)
     if len(d):
-        fig.update_xaxes(range=[min(d["nilai"].min() * 0.92, 92), d["nilai"].max() * 1.07])
+        fig.update_xaxes(range=[min(d["nilai"].min() * 0.9, 90), d["nilai"].max() * 1.09])
     fig.update_layout(title=judul, xaxis_title="Indeks NTP (2018=100)")
     return _tata(fig, tinggi=390, legenda=False).update_layout(hovermode="closest")
 
@@ -140,11 +157,11 @@ def batang_jarak_100(t, judul=""):
             text=[f"{v:+.1f}" for v in d["jarak"]],
             textposition="outside",
             cliponaxis=False,
-            hovertemplate="<b>%{y}</b><br>Selisih dari 100: %{x:+.2f} poin<extra></extra>",
+            hovertemplate="<b>%{y}</b><br>Deviasi dari 100: %{x:+.2f} poin<extra></extra>",
         )
     )
     fig.add_vline(x=0, line_color="#8C9692", line_width=1.1)
-    fig.update_layout(title=judul, xaxis_title="Selisih terhadap batas impas 100 (poin indeks)")
+    fig.update_layout(title=judul, xaxis_title="Selisih terhadap Skala Acuan 100 (poin indeks)")
     return _tata(fig, tinggi=max(400, 22 * len(d) + 80), legenda=False).update_layout(hovermode="closest")
 
 
@@ -167,13 +184,13 @@ def tren_nasional(df, kolom_aktif):
                 hovertemplate="%{y:.2f}",
             )
         )
-    _acuan(fig)
+    _acuan(fig, teks="Acuan 100")
     fig.update_layout(
-        title="Tren Historis NTP Nasional per Kategori (garis putus = subsektor perikanan)",
-        yaxis_title="Indeks NTP (2018=100)",
+        title="Tren Historis NTP Nasional per Kategori (Garis Putus = Subsektor Perikanan)",
+        yaxis_title="Indeks (2018=100)",
     )
-    fig.update_xaxes(rangeslider=dict(visible=True, thickness=0.06))
-    return _tata(fig, tinggi=445)
+    fig.update_xaxes(rangeslider=dict(visible=True, thickness=0.05))
+    return _tata(fig, tinggi=465)
 
 
 # --------------------------------------------------------------- Pertumbuhan
@@ -193,7 +210,7 @@ def garis_pertumbuhan(gp, gn, nama_p, bandingkan):
         go.Scatter(
             x=gp["periode"],
             y=gp["y_on_y"],
-            name=nama_p,
+            name=f"{nama_p} (y-on-y)",
             mode="lines",
             line=dict(color=SAGE, width=2.6),
             hovertemplate="%{y:.2f}%",
@@ -206,9 +223,9 @@ def garis_pertumbuhan(gp, gn, nama_p, bandingkan):
             go.Scatter(
                 x=gn["periode"],
                 y=gn["y_on_y"],
-                name="Indonesia (nasional)",
+                name="Indonesia (Nasional)",
                 mode="lines",
-                line=dict(color=MUTED_BLUE, width=2.0, dash="dash"),
+                line=dict(color=MUTED_BLUE, width=1.9, dash="dash"),
                 hovertemplate="%{y:.2f}%",
             ),
             1,
@@ -229,7 +246,7 @@ def garis_pertumbuhan(gp, gn, nama_p, bandingkan):
     )
     fig.add_hline(y=0, line_color="#8C9692", line_width=1)
     fig.update_yaxes(ticksuffix="%")
-    return _tata(fig, tinggi=520)
+    return _tata(fig, tinggi=530)
 
 
 def heatmap_yoy(gp_all, n_bulan):
@@ -249,8 +266,8 @@ def heatmap_yoy(gp_all, n_bulan):
             zmax=batas,
             text=teks,
             texttemplate="%{text}" if teks is not None else None,
-            colorbar=dict(title="y-on-y (%)", thickness=11),
-            hovertemplate="<b>%{y}</b><br>%{x}: %{z:.2f}%<extra></extra>",
+            colorbar=dict(title="y-on-y (%)", thickness=12),
+            hovertemplate="<b>%{y}</b><br>Periode: %{x}<br>y-on-y: %{z:.2f}%<extra></extra>",
         )
     )
     fig.update_yaxes(autorange="reversed")
@@ -267,16 +284,16 @@ def heatmap_ketersediaan(df):
             z=c.values,
             x=[dd.LABEL[k] for k in c.columns],
             y=c.index,
-            colorscale=[[0, "#F3DFDA"], [1, SAGE]],
+            colorscale=[[0, "#F2E2DF"], [1, SAGE]],
             text=c.values,
             texttemplate="%{text}",
             showscale=False,
-            hovertemplate="<b>%{y}</b> | %{x}: %{z} bulan<extra></extra>",
+            hovertemplate="<b>%{y}</b> | %{x}: %{z} bulan terisi<extra></extra>",
         )
     )
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(tickangle=-25)
-    fig.update_layout(title="Kelengkapan Observasi per Wilayah dan Kategori (Jumlah Bulan)")
+    fig.update_layout(title="Peta Ketersediaan Observasi (Jumlah Bulan Terisi per Wilayah & Kategori)")
     return _tata(fig, tinggi=max(520, 21 * len(c) + 120), legenda=False).update_layout(hovermode="closest")
 
 
@@ -293,9 +310,9 @@ def boxplot_kategori(df):
                 marker_size=3,
             )
         )
-    _acuan(fig)
+    _acuan(fig, teks="Acuan 100")
     fig.update_layout(
-        title="Sebaran Indeks NTP per Kategori (Provinsi × Periode)",
+        title="Sebaran Nilai NTP per Kategori Pelaku Usaha (Lintas Provinsi)",
         yaxis_title="Indeks NTP (2018=100)",
     )
     fig.update_xaxes(tickangle=-25)
@@ -308,14 +325,14 @@ def histogram_level(df, kolom):
         go.Histogram(
             x=d,
             nbinsx=40,
-            marker=dict(color=dd.WARNA[kolom], line=dict(color="#FFFFFF", width=0.6)),
+            marker=dict(color=dd.WARNA[kolom], line=dict(color="white", width=0.6)),
             opacity=0.9,
             hovertemplate="Indeks %{x}: %{y} observasi<extra></extra>",
         )
     )
     fig.add_vline(x=100, line_dash="dash", line_color="#8C9692", line_width=1.1)
     fig.update_layout(
-        title=f"Distribusi Level NTP: {dd.LABEL[kolom]}",
+        title=f"Distribusi Frekuensi Indeks NTP: {dd.LABEL[kolom]}",
         xaxis_title="Indeks NTP (2018=100)",
         yaxis_title="Frekuensi Observasi",
     )
@@ -329,14 +346,13 @@ def histogram_perubahan(chg, kolom):
         go.Histogram(
             x=x[x.between(q1, q99)],
             nbinsx=45,
-            marker=dict(color=dd.WARNA[kolom], line=dict(color="#FFFFFF", width=0.6)),
+            marker=dict(color=dd.WARNA[kolom], line=dict(color="white", width=0.6)),
             opacity=0.9,
             hovertemplate="Perubahan %{x:.2f}%: %{y} observasi<extra></extra>",
         )
     )
-    fig.add_vline(x=0, line_dash="dash", line_color="#8C9692", line_width=1)
     fig.update_layout(
-        title=f"Distribusi Perubahan Bulanan (%): {dd.LABEL[kolom]} (persentil 1%–99%)",
+        title=f"Distribusi Perubahan Bulanan (%): {dd.LABEL[kolom]} (Persentil 1%–99%)",
         xaxis_title="Perubahan Bulanan m-to-m (%)",
         yaxis_title="Frekuensi Observasi",
     )
@@ -355,13 +371,13 @@ def heatmap_volatilitas(chg):
             colorscale=[[0, "#F5F2EB"], [1, TERRACOTTA]],
             text=np.round(v.T.values, 2),
             texttemplate="%{text}",
-            colorbar=dict(title="SD (%)", thickness=11),
-            hovertemplate="<b>%{y}</b> | Tahun %{x}: SD %{z:.2f}%<extra></extra>",
+            colorbar=dict(title="SD (%)", thickness=12),
+            hovertemplate="<b>%{y}</b> (%{x})<br>Median SD: %{z:.2f}%<extra></extra>",
         )
     )
     fig.update_yaxes(autorange="reversed")
-    fig.update_layout(title="Volatilitas Tahunan: Median SD Perubahan Bulanan Lintas Provinsi")
-    return _tata(fig, tinggi=360, legenda=False).update_layout(hovermode="closest")
+    fig.update_layout(title="Analisis Volatilitas: Median Standar Deviasi Perubahan Bulanan (%)")
+    return _tata(fig, tinggi=370, legenda=False).update_layout(hovermode="closest")
 
 
 def heatmap_korelasi(chg):
@@ -377,14 +393,14 @@ def heatmap_korelasi(chg):
             colorscale=SKALA_DIVERGEN,
             text=np.round(k.values, 2),
             texttemplate="%{text}",
-            colorbar=dict(title="Korelasi r", thickness=11),
-            hovertemplate="%{y} × %{x}: r = %{z:.2f}<extra></extra>",
+            colorbar=dict(title="Korelasi (r)", thickness=12),
+            hovertemplate="<b>%{y}</b> × <b>%{x}</b><br>Korelasi r: %{z:.2f}<extra></extra>",
         )
     )
     fig.update_yaxes(autorange="reversed")
     fig.update_xaxes(tickangle=-25)
-    fig.update_layout(title="Korelasi Perubahan Bulanan Antar Kategori (Agregat Nasional)")
-    return _tata(fig, tinggi=420, legenda=False).update_layout(hovermode="closest")
+    fig.update_layout(title="Matriks Korelasi Perubahan Bulanan Antar Kategori (Nasional)")
+    return _tata(fig, tinggi=430, legenda=False).update_layout(hovermode="closest")
 
 
 # --------------------------------------------------------- Model & Evaluasi
@@ -394,13 +410,14 @@ def grafik_holdout(df_holdout, nama_wilayah, label_kat, mode_model="Bandingkan",
         go.Scatter(
             x=df_holdout["periode"],
             y=df_holdout["aktual"],
-            name="Aktual (Data Uji)",
+            name="Data Aktual (Periode Uji)",
             mode="lines+markers",
-            line=dict(color=TEKS, width=2.8),
+            line=dict(color=TEKS, width=2.6),
             marker=dict(size=6),
             hovertemplate="%{y:.2f}",
         )
     )
+
     if mode_model in ("ARIMA", "Bandingkan") and "ARIMA" in df_holdout.columns:
         fig.add_trace(
             go.Scatter(
@@ -408,11 +425,12 @@ def grafik_holdout(df_holdout, nama_wilayah, label_kat, mode_model="Bandingkan",
                 y=df_holdout["ARIMA"],
                 name="Prediksi ARIMA",
                 mode="lines+markers",
-                line=dict(color=SAGE, width=2.3),
-                marker=dict(size=5),
+                line=dict(color=SAGE, width=2.4),
+                marker=dict(size=6, symbol="diamond"),
                 hovertemplate="%{y:.2f}",
             )
         )
+
     if mode_model in ("SARIMA", "Bandingkan") and "SARIMA" in df_holdout.columns:
         fig.add_trace(
             go.Scatter(
@@ -420,11 +438,12 @@ def grafik_holdout(df_holdout, nama_wilayah, label_kat, mode_model="Bandingkan",
                 y=df_holdout["SARIMA"],
                 name="Prediksi SARIMA",
                 mode="lines+markers",
-                line=dict(color=LAVENDER, width=2.3, dash="dot"),
-                marker=dict(size=5),
+                line=dict(color=LAVENDER, width=2.4),
+                marker=dict(size=6, symbol="square"),
                 hovertemplate="%{y:.2f}",
             )
         )
+
     if show_naive and "naive" in df_holdout.columns:
         fig.add_trace(
             go.Scatter(
@@ -436,78 +455,81 @@ def grafik_holdout(df_holdout, nama_wilayah, label_kat, mode_model="Bandingkan",
                 hovertemplate="%{y:.2f}",
             )
         )
+
     _acuan(fig, teks="Acuan 100")
     fig.update_layout(
-        title=f"Evaluasi Hold-Out: Aktual vs Prediksi — {nama_wilayah} ({label_kat})",
+        title=f"Evaluasi Hold-Out (Actual vs Predicted): {nama_wilayah} — {label_kat}",
         yaxis_title="Indeks NTP (2018=100)",
     )
-    return _tata(fig, tinggi=390)
+    return _tata(fig, tinggi=415)
 
 
 def distribusi_mape_provinsi(ev_kat, mode_model="Bandingkan"):
     d = ev_kat[ev_kat["provinsi"] != dd.NASIONAL].copy()
     if mode_model in ("ARIMA", "SARIMA"):
         d = d[d["model"] == mode_model]
+
     fig = go.Figure()
-    warna_map = {"ARIMA": SAGE, "SARIMA": LAVENDER}
-    for mod in d["model"].unique():
+    color_map = {"ARIMA": SAGE, "SARIMA": LAVENDER}
+    for mod in sorted(d["model"].unique()):
         sub = d[d["model"] == mod]
         fig.add_trace(
             go.Box(
                 y=sub["MAPE_model"],
                 name=f"{mod} (Hold-Out)",
-                marker_color=warna_map.get(mod, MUTED_BLUE),
+                marker_color=color_map.get(mod, MUTED_BLUE),
                 boxmean=True,
-                customdata=sub["provinsi"].map(dd.nama_tampil),
-                hovertemplate="<b>%{customdata}</b><br>MAPE: %{y:.2f}%<extra></extra>",
             )
         )
-        if "MAPE_ro_model" in sub.columns and sub["MAPE_ro_model"].notna().any():
+        if "MAPE_ro_model" in sub.columns:
             fig.add_trace(
                 go.Box(
                     y=sub["MAPE_ro_model"],
                     name=f"{mod} (Rolling-Origin)",
-                    marker_color=MUTED_BLUE if mod == "ARIMA" else TERRACOTTA,
+                    marker_color=SAND if mod == "ARIMA" else TERRACOTTA,
                     boxmean=True,
-                    customdata=sub["provinsi"].map(dd.nama_tampil),
-                    hovertemplate="<b>%{customdata}</b><br>MAPE RO: %{y:.2f}%<extra></extra>",
                 )
             )
+
     fig.update_layout(
-        title="Sebaran MAPE Antarprovinsi (Hold-Out vs Rolling-Origin)",
+        title="Sebaran MAPE Lintas Provinsi (Hold-Out vs Rolling-Origin)",
         yaxis_title="MAPE (%)",
     )
-    return _tata(fig, tinggi=370, legenda=True).update_layout(hovermode="closest")
+    return _tata(fig, tinggi=400).update_layout(hovermode="closest")
 
 
 def perbandingan_mape_kategori(ev_all, mode_model="Bandingkan"):
     d = ev_all[ev_all["provinsi"] != dd.NASIONAL].copy()
     if mode_model in ("ARIMA", "SARIMA"):
         d = d[d["model"] == mode_model]
+
     agg = d.groupby(["kategori", "model"], as_index=False)["MAPE_model"].mean()
     agg["label_kat"] = agg["kategori"].map(dd.LABEL)
+
     fig = go.Figure()
-    warna_map = {"ARIMA": SAGE, "SARIMA": LAVENDER}
-    for mod in agg["model"].unique():
+    color_map = {"ARIMA": SAGE, "SARIMA": LAVENDER}
+    for mod in sorted(agg["model"].unique()):
         sub = agg[agg["model"] == mod]
         fig.add_trace(
             go.Bar(
                 x=sub["label_kat"],
                 y=sub["MAPE_model"],
                 name=mod,
-                marker_color=warna_map.get(mod, MUTED_BLUE),
+                marker_color=color_map.get(mod, MUTED_BLUE),
                 text=sub["MAPE_model"].round(2),
                 textposition="outside",
-                hovertemplate="<b>%{x}</b><br>Rata-rata MAPE: %{y:.2f}%<extra></extra>",
+                cliponaxis=False,
+                hovertemplate="<b>%{x}</b><br>Rata-rata MAPE Lintas Provinsi: %{y:.2f}%<extra></extra>",
             )
         )
+
     fig.update_layout(
         barmode="group",
-        title="Rata-rata MAPE Hold-Out per Kategori Pelaku Usaha",
-        yaxis_title="Rata-rata MAPE (%)",
+        title="Rata-rata MAPE Hold-Out Lintas Provinsi per Kategori Pelaku Usaha",
+        yaxis_title="Rata-rata MAPE Lintas Provinsi (%)",
     )
     fig.update_xaxes(tickangle=-20)
-    return _tata(fig, tinggi=380)
+    return _tata(fig, tinggi=400)
 
 
 # --------------------------------------------------------------- Forecasting
@@ -519,13 +541,13 @@ def grafik_forecast_interaktif(
     mode_model="Bandingkan",
     show_ci=True,
     show_naive=True,
-    show_fitted=False,
+    show_fitted=True,
     df_fitted=None,
     df_naive=None,
 ):
     fig = go.Figure()
 
-    # Tampilkan 36 bulan historis terakhir agar transisi ke forecast sangat jelas, dengan rangeslider penuh
+    # Data Aktual Historis
     fig.add_trace(
         go.Scatter(
             x=hist_series.index,
@@ -563,7 +585,6 @@ def grafik_forecast_interaktif(
         "SARIMA": {"line": LAVENDER, "fill": "rgba(169, 155, 197, 0.18)", "dash": "solid"},
     }
 
-    # Titik sambung dari observasi aktual terakhir agar garis tidak terputus secara visual
     last_date = hist_series.index[-1]
     last_val = float(hist_series.iloc[-1])
 
@@ -617,7 +638,6 @@ def grafik_forecast_interaktif(
             )
         )
 
-    # Garis vertikal batas mulai peramalan
     fig.add_vline(
         x=last_date.timestamp() * 1000,
         line_dash="dot",
@@ -630,4 +650,4 @@ def grafik_forecast_interaktif(
         yaxis_title="Indeks NTP (2018=100)",
     )
     fig.update_xaxes(rangeslider=dict(visible=True, thickness=0.05))
-    return _tata(fig, tinggi=470)
+    return _tata(fig, tinggi=480)
