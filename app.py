@@ -496,6 +496,16 @@ with tab4:
         with g2:
             st.plotly_chart(ch.perbandingan_mape_kategori(ev_all, mode_model=mode_model), width="stretch")
 
+        # Ringkasan Kesimpulan Model di bagian bawah Tab Model & Evaluasi
+        ev_prov_t4 = ev_all[ev_all["provinsi"] != dd.NASIONAL]
+        m_ar = ev_prov_t4[ev_prov_t4["model"] == "ARIMA"]["MAPE_model"].mean()
+        m_sa = ev_prov_t4[ev_prov_t4["model"] == "SARIMA"]["MAPE_model"].mean()
+        m_nv = ev_prov_t4[ev_prov_t4["model"] == "ARIMA"]["MAPE_naive"].mean()
+        w_ar = ev_prov_t4[ev_prov_t4["model"] == "ARIMA"]["lebih_baik_dari_naive"].mean() * 100
+        w_sa = ev_prov_t4[ev_prov_t4["model"] == "SARIMA"]["lebih_baik_dari_naive"].mean() * 100
+
+        st.markdown("---")
+
 # ---------------------------------------------------------------------- TAB 5
 with tab5:
     sty.bagian_judul(
@@ -590,16 +600,58 @@ with tab5:
 # ---------------------------------------------------------------------- TAB 6
 with tab6:
     sty.bagian_judul(
-        "Sintesis Temuan & Kesimpulan Analitis",
-        "Dirangkum secara dinamis berdasarkan data historis aktual dan hasil evaluasi seluruh model.",
+        "Sintesis Temuan, Interpretasi Substantif & Rekomendasi Kebijakan",
+        "Terbagi menjadi dua bagian utama: (1) Kesimpulan Evaluasi Model dan (2) Kesimpulan Interpretasi Tema & Rekomendasi.",
     )
 
-    # Hitung statistik aktual untuk narasi kesimpulan
+    # Hitung metrik aktual untuk narasi dinamis
     nas_df = df[df["provinsi"] == dd.NASIONAL].sort_values("periode")
-    ntp_awal = nas_df["petani"].iloc[0]
-    ntp_akhir = nas_df["petani"].iloc[-1]
+    ntp_awal = float(nas_df["petani"].iloc[0])
+    ntp_akhir = float(nas_df["petani"].iloc[-1])
+    ntp_sblm = float(nas_df["petani"].iloc[-2])
     pct_total = (ntp_akhir / ntp_awal - 1) * 100
+    pct_last_mom = (ntp_akhir / ntp_sblm - 1) * 100
 
+    # Proyeksi 12 bulan nasional untuk mengisi poin proyeksi secara aktual
+    fc_nas_all = dd.muat_forecast()
+    fc_nas_petani = fc_nas_all[
+        (fc_nas_all["provinsi"] == dd.NASIONAL) & (fc_nas_all["kategori"] == "petani")
+    ].sort_values("periode")
+    if not fc_nas_petani.empty:
+        fc_ar_end = fc_nas_petani[fc_nas_petani["model"] == "ARIMA"].iloc[-1]
+        fc_sa_end = fc_nas_petani[fc_nas_petani["model"] == "SARIMA"].iloc[-1]
+        akhir_bln_fc = dd.label_periode(fc_ar_end["periode"])
+        arah_fc = "naik" if fc_ar_end["forecast"] >= ntp_akhir else "turun"
+        status_100_fc = "di atas" if min(fc_ar_end["forecast"], fc_sa_end["forecast"]) >= 100 else "di bawah"
+        kalimat_proyeksi = (
+            f"Proyeksi 12 bulan ke depan menunjukkan NTP nasional **{arah_fc}** ke sekitar "
+            f"**{fc_ar_end['forecast']:.2f}** (ARIMA) hingga **{fc_sa_end['forecast']:.2f}** (SARIMA) pada **{akhir_bln_fc}**, "
+            f"dan tetap berada **{status_100_fc} 100**."
+        )
+    else:
+        kalimat_proyeksi = "Proyeksi 12 bulan ke depan menunjukkan NTP nasional tetap bertahan di atas batas impas 100."
+
+    # Statistik lintas provinsi pada periode terbaru (Nov 2026) untuk kategori petani
+    periode_terakhir = df["periode"].max()
+    tbl_latest = dd.tabel_periode(df, "petani", periode_terakhir)
+    n_diatas_100 = int((tbl_latest["nilai"] >= 100).sum())
+    n_total_prov = len(tbl_latest)
+    prov_bawah = tbl_latest[tbl_latest["nilai"] < 100]
+    teks_prov_bawah = (
+        ", ".join(f"{r['nama']} ({r['nilai']:.2f})" for _, r in prov_bawah.iterrows())
+        if len(prov_bawah)
+        else "tidak ada"
+    )
+    r_top_latest = tbl_latest.loc[tbl_latest["nilai"].idxmax()]
+    r_bot_latest = tbl_latest.loc[tbl_latest["nilai"].idxmin()]
+    mean_prov_latest = tbl_latest["nilai"].mean()
+
+    # Statistik subsektor nasional & volatilitas
+    mean_perkebunan_nas = nas_df["perkebunan"].mean()
+    s_peternakan = df[df["provinsi"] != dd.NASIONAL]["peternakan"].dropna()
+    cv_peternakan = (s_peternakan.std() / s_peternakan.mean()) * 100
+
+    # Evaluasi model lintas provinsi
     ev_prov = ev_all[ev_all["provinsi"] != dd.NASIONAL] if not ev_all.empty else pd.DataFrame()
     mape_arima = ev_prov[ev_prov["model"] == "ARIMA"]["MAPE_model"].mean() if len(ev_prov) else np.nan
     mape_sarima = ev_prov[ev_prov["model"] == "SARIMA"]["MAPE_model"].mean() if len(ev_prov) else np.nan
@@ -607,21 +659,13 @@ with tab6:
     win_arima = (ev_prov[ev_prov["model"] == "ARIMA"]["lebih_baik_dari_naive"].mean() * 100) if len(ev_prov) else np.nan
     win_sarima = (ev_prov[ev_prov["model"] == "SARIMA"]["lebih_baik_dari_naive"].mean() * 100) if len(ev_prov) else np.nan
 
-    c_left, c_right = st.columns(2)
-    with c_left:
-        st.markdown("#### 1. Insight Utama & Tren Historis NTP")
-        st.markdown(
-            f"- **Lintasan Kesejahteraan Petani Nasional:** Sepanjang periode "
-            f"**{dd.label_periode(nas_df['periode'].min())}** hingga **{dd.label_periode(nas_df['periode'].max())}**, "
-            f"NTP Petani (gabungan) nasional bergerak dari **{ntp_awal:.2f}** menjadi **{ntp_akhir:.2f}** "
-            f"(perubahan kumulatif **{pct_total:+.2f}%**).\n"
-            f"- **Disparitas Antarprovinsi:** Pada bulan acuan **{dd.label_periode(periode)}**, terdapat **{n100} dari {len(tbl)} provinsi** "
-            f"yang berada pada zona surplus daya tukar (NTP ≥ 100) untuk kategori **{dd.LABEL[kolom]}**.\n"
-            "- **Karakteristik Subsektor:** Subsektor hortikultura menunjukkan volatilitas bulanan tertinggi akibat "
-            "sensitivitas pasokan musiman dan cuaca, sedangkan subsektor tanaman pangan dan peternakan cenderung lebih stabil."
-        )
-
-        st.markdown("#### 2. Perbandingan Performa Model")
+    # =========================================================================
+    # BAGIAN 1: KESIMPULAN HASIL MODEL & PENGEMBANGAN TEKNIS
+    # =========================================================================
+    st.markdown("### Bagian I — Kesimpulan Hasil Model & Pengembangan Teknis")
+    m_col1, m_col2, m_col3 = st.columns(3)
+    with m_col1:
+        st.markdown("#### 1. Perbandingan Performa Model")
         if not ev_prov.empty:
             st.markdown(
                 f"- **Akurasi Hold-Out Lintas Provinsi:** Rata-rata MAPE model **ARIMA** sebesar **{mape_arima:.2f}%** "
@@ -629,13 +673,14 @@ with tab6:
                 f"- **Tingkat Keunggulan terhadap Naive:** ARIMA mengungguli model Naive pada **{win_arima:.1f}%** seri provinsi-kategori, "
                 f"sedangkan SARIMA mengungguli Naive pada **{win_sarima:.1f}%** seri.\n"
                 "- **Implikasi Pemodelan:** Penambahan komponen musiman tetap `(1,0,1,12)` pada SARIMA membantu menangkap pola siklikal "
-                "pada komoditas tertentu, namun pada seri dengan tren kuat atau guncangan struktural, spesifikasi ARIMA non-musiman yang lebih parsimoni sering kali lebih kompetitif."
+                "pada komoditas tertentu, namun pada seri dengan tren kuat atau guncangan struktural, spesifikasi ARIMA non-musiman "
+                "yang lebih parsimoni sering kali lebih kompetitif."
             )
         else:
-            st.info("Data evaluasi belum dimuat.")
+            st.info("Data evaluasi belum tersedia.")
 
-    with c_right:
-        st.markdown("#### 3. Keterbatasan Analisis")
+    with m_col2:
+        st.markdown("#### 2. Keterbatasan Analisis")
         st.markdown(
             "- **Komposisi Indeks Gabungan:** Indeks *Petani (gabungan)* mencakup bobot subsektor yang berbeda antarprovinsi, "
             "sehingga perbandingan peringkat lintas wilayah lebih presisi jika dilakukan pada tingkat subsektor.\n"
@@ -645,10 +690,59 @@ with tab6:
             "variabel eksogen (seperti curah hujan, harga pupuk, atau kebijakan harga pembelian pemerintah)."
         )
 
-        st.markdown("#### 4. Rekomendasi Pengembangan")
+    with m_col3:
+        st.markdown("#### 3. Rekomendasi Pengembangan")
         st.markdown(
             "- **Pemodelan Multivariat (ARIMAX / Prophet / Machine Learning):** Menambahkan variabel eksogen agroklimat dan indeks harga "
             "komoditas global untuk meningkatkan akurasi pada subsektor bervolatilitas tinggi seperti hortikultura dan perkebunan.\n"
-            "- **Dekomposisi It dan Ib:** Memisahkan analisis antara Indeks Harga yang Diterima Petani ($I_t$) dan Indeks Harga yang Dibayar "
+            "- **Dekomposisi $I_t$ dan $I_b$:** Memisahkan analisis antara Indeks Harga yang Diterima Petani ($I_t$) dan Indeks Harga yang Dibayar "
             "Petani ($I_b$) agar pembuat kebijakan dapat mengidentifikasi apakah penurunan NTP dipicu oleh jatuhnya harga jual panen atau kenaikan biaya konsumsi/produksi."
+        )
+
+    st.markdown("---")
+
+    # =========================================================================
+    # BAGIAN 2: KESIMPULAN INTERPRETASI TEMA & REKOMENDASI KEBIJAKAN
+    # =========================================================================
+    st.markdown("### Bagian II — Kesimpulan Interpretasi Tema & Rekomendasi Kebijakan")
+    t_left, t_right = st.columns(2)
+
+    with t_left:
+        st.markdown("#### A. Kesimpulan Interpretasi")
+        st.markdown(
+            f"**1. Daya tukar petani nasional membaik kuat**\n"
+            f"- NTP Petani nasional naik dari **{ntp_awal:.2f}** ({dd.label_periode(nas_df['periode'].min())}) menjadi "
+            f"**{ntp_akhir:.2f}** ({dd.label_periode(periode_terakhir)}), atau **{pct_total:+.2f}%**.\n"
+            f"- Artinya, harga yang diterima petani naik jauh lebih cepat daripada harga yang harus mereka bayar dibanding tahun dasar 2018.\n"
+            f"- Bulan terakhir hanya naik **{pct_last_mom:+.2f}%**, sehingga laju kenaikannya mulai melambat.\n"
+            f"- {kalimat_proyeksi}\n\n"
+            f"**2. Hampir semua provinsi di atas 100, tapi kesenjangannya lebar**\n"
+            f"- **{n_diatas_100} dari {n_total_prov} provinsi** memiliki NTP ≥ 100. Satu-satunya wilayah yang berada di bawah 100 adalah **{teks_prov_bawah}**.\n"
+            f"- Selisih tertinggi dan terendah sangat lebar: **{r_top_latest['nama']} ({r_top_latest['nilai']:.2f})** vs "
+            f"**{r_bot_latest['nama']} ({r_bot_latest['nilai']:.2f})**, mencapai lebih dari dua kali lipat.\n"
+            f"- Rata-rata antarprovinsi (**{mean_prov_latest:.2f}**) berdekatan dengan angka nasional, namun kesejahteraan petani tidak merata antarwilayah.\n\n"
+            f"**3. Kondisi tiap subsektor sangat berbeda**\n"
+            f"- **Perkebunan:** Mencatat NTP rata-rata tertinggi (**{mean_perkebunan_nas:.2f}** nasional), menjadi subsektor yang paling diuntungkan selama 2020–2026.\n"
+            f"- **Hortikultura:** Paling bergejolak dan sering naik-turun tajam dari bulan ke bulan, sehingga pendapatan petani paling tidak pasti.\n"
+            f"- **Peternakan:** Paling stabil (CV **{cv_peternakan:.2f}%**), tetapi nilainya bertahan di sekitar 100 — stabil namun daya tukarnya belum membaik signifikan.\n\n"
+            f"**4. Pergerakan NTP jangka pendek sulit diprediksi**\n"
+            f"- Model hanya sedikit lebih akurat daripada tebakan *\"sama dengan bulan lalu\"* (Naive). Perubahan NTP bulan ke bulan sebagian besar "
+            f"dipengaruhi faktor di luar pola historis, seperti fluktuasi harga pasar, cuaca, dan kebijakan.\n"
+            f"- Oleh karena itu, hasil forecast lebih tepat dibaca sebagai **arah tren jangka menengah**, bukan angka pasti."
+        )
+
+    with t_right:
+        st.markdown("#### B. Rekomendasi Kebijakan")
+        st.markdown(
+            "**1. Tingkat Nasional**\n"
+            "- **Pemantauan Bulanan:** Pantau NTP secara rutin setiap bulan, terutama perlambatan di akhir 2026, agar penurunan daya tukar dapat diantisipasi sebelum mendekati ambang 100.\n"
+            "- **Sistem Peringatan Dini (Early Warning):** Gunakan dashboard ini sebagai alat deteksi dini — provinsi atau subsektor yang hasil proyeksinya mendekati atau turun di bawah 100 perlu diberi prioritas intervensi.\n\n"
+            "**2. Per Provinsi**\n"
+            "- **Prioritas Intervensi:** **Papua Pegunungan** menjadi prioritas utama karena merupakan satu-satunya provinsi dengan NTP di bawah 100.\n"
+            "- **Kebijakan Berbasis Wilayah:** Kesenjangan antarprovinsi terlalu lebar untuk satu kebijakan nasional yang seragam, sehingga intervensi harus disesuaikan dengan karakteristik masing-masing daerah.\n"
+            "- **Evaluasi Berbasis Subsektor:** Bandingkan kinerja provinsi per subsektor, bukan hanya memakai NTP gabungan. NTP gabungan provinsi tinggi seperti Bengkulu dapat didorong oleh satu subsektor dominan dan perlu ditelusuri pada data subsektornya.\n\n"
+            "**3. Per Kategori Pelaku Usaha**\n"
+            "- **Hortikultura:** Perlu stabilisasi harga melalui transparansi informasi harga pasar, penyediaan gudang pendingin (*cold storage*), dan pengaturan pola tanam/pasokan agar pendapatan petani tidak terlalu bergejolak.\n"
+            "- **Peternakan:** Perlu peningkatan nilai tambah melalui efisiensi biaya pakan dan hilirisasi pengolahan hasil ternak, mengingat NTP-nya cenderung stagnan di sekitar 100.\n"
+            "- **Perkebunan:** Manfaatkan momentum NTP yang sedang tinggi, namun waspadai ketergantungan pada fluktuasi harga komoditas global dengan mendorong diversifikasi komoditas agar tidak rentan saat harga turun."
         )
